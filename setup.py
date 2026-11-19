@@ -6,7 +6,8 @@ setup(
     packages=find_packages(include=['DynSpecMS', 'DynSpecMS.*']),
     include_package_data=True,
     install_requires=[
-        'xarray-ms',  # all MS reads (arcae)
+        # all MS reads (arcae); 0.5.14 renames CORRECTED_DATA/MODEL_DATA, see MSReader.MSV2_TO_MSV4
+        'xarray-ms>=0.5.14',
         'python-casacore',  # DDFacet beam/ClassMS and pyrap.images
         'dask[array]',
         'xarray',

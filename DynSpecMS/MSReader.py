@@ -25,9 +25,13 @@ from .Profiling import annotate
 MJD_UNIX_OFFSET = 3506716800.0
 
 # MSv2 column names that MSv4 renames, all other columns keep their MSv2 name.
+# CORRECTED_DATA and MODEL_DATA are renamed from xarray-ms 0.5.14 on, as the
+# standard corrected and model data groups (ratt-ru/xarray-ms#203).
 # MSv4 WEIGHT is WEIGHT_SPECTRUM, or WEIGHT broadcast over channels if the MS
 # has no WEIGHT_SPECTRUM
 MSV2_TO_MSV4 = {"DATA": "VISIBILITY",
+                "CORRECTED_DATA": "VISIBILITY_CORRECTED",
+                "MODEL_DATA": "VISIBILITY_MODEL",
                 "WEIGHT_SPECTRUM": "WEIGHT",
                 "WEIGHT": "WEIGHT"}
 

@@ -200,7 +200,7 @@ def test_metadata_matches_casacore(simulated_ms):
     assert Infos["TELESCOPE_NAME"] == obs.getcol("TELESCOPE_NAME")[0]
     assert Infos["OBSERVER"] == obs.getcol("OBSERVER")[0]
     assert Infos["PROJECT"] == obs.getcol("PROJECT")[0]
-    assert {"VISIBILITY", "CORRECTED_DATA", "MODEL_DATA", "WEIGHT", "FLAG"} <= Infos["Variables"]
+    assert {"VISIBILITY", "VISIBILITY_CORRECTED", "VISIBILITY_MODEL", "WEIGHT", "FLAG"} <= Infos["Variables"]
 
 
 def test_open_ms_is_cached(simulated_ms):
