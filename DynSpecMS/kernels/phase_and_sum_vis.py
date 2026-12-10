@@ -2,10 +2,12 @@
 JAX kernel to phase the visibilities of one time step to every target
 direction and sum them.
 
-Behavior (identical to the per-direction loop of the non-jax implementation):
+Behavior (identical to the per-direction loop of the non-jax implementation,
+except W2 with Jones, which that loop computed as sum(w^2 A^2)):
 - Weights the visibilities (flagged weights set to zero).
 - Optionally applies the diagonal Jones term: conj(J[A0]) * V * J[A1], with
-  the weights scaled by |J[A0]|^2 |J[A1]|^2.
+  the weights scaled by A = |J[A0]|^2 |J[A1]|^2 and the squared weights by A
+  (not A^2), so that W2/W^2 stays the variance of the corrected data.
 - Phases to each direction (l, m, n) and sums over rows, returning
   per-direction, per-channel, per-polarisation sums of the visibilities,
   the weights and the squared weights.
@@ -79,7 +81,10 @@ def _phase_and_sum(vis, flag, weights, u, v, w, chan_freqs, l, m, n, J, A0s, A1s
             A = (jnp.abs(J0) * jnp.abs(J1))**2                # (ndir, nrow) float32
             ds = jnp.matmul(phase(fc) * (J0.conj() * J1), VWc)
             ws = jnp.matmul(A, Wc)
-            w2s = jnp.matmul(A**2, Wc**2)
+            # each visibility enters ds with coefficient w conj(J0) J1, whose squared modulus is
+            # w^2 A, so Var(ds/ws) = sigma^2 sum(w^2 A) / (sum w A)^2: W2 is sum(w^2 A), not
+            # sum(w^2 A^2) (the two only agree for A = 1, i.e. without Jones)
+            w2s = jnp.matmul(A, Wc**2)
             return ds, ws, w2s
         ds, ws, w2s = jax.lax.map(one_chan, (chan_freqs, J, VW, W))
 
