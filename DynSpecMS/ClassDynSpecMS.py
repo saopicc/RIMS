@@ -33,7 +33,7 @@ import psutil
 from . import ClassGiveCatalog
 from . import MSReader
 from DynSpecMS.kernels.phase_and_sum_vis import phase_and_sum_directions
-from DynSpecMS.kernels.t_idx_jones import jones_diag_for_time
+from DynSpecMS.kernels.t_idx_jones import jones_for_time
 from .Profiling import annotate, nvtx_range
 
 def print_memory_info():
@@ -1097,13 +1097,14 @@ class ClassDynSpecMS(object):
         n = np.sqrt(1. - l**2. - m**2.)
         T.timeit("third")
 
-        # diagonal Jones for this time step, per channel, antenna and target direction
+        # full Jones matrices for this time step, per channel, target direction and antenna;
+        # the kernel applies the Stokes I gain of each baseline
         J = None
         if self.DoJonesCorr_kMS or self.DoJonesCorr_Beam:
             DicoJones = shared_dict.attach("DicoJones_%i"%iJob)
             DicoJones.reload()
             # IDJones contains the closest Jones direction index for every target
-            J = jones_diag_for_time(DicoJones["G"], DicoJones["tm"], DicoJones["FreqDomains"],
+            J = jones_for_time(DicoJones["G"], DicoJones["tm"], DicoJones["FreqDomains"],
                                     chfreq_1d, ThisTime, DicoJones["IDJones"])
             T.timeit("Jones")
 

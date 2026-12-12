@@ -3,11 +3,20 @@ JAX kernel to phase the visibilities of one time step to every target
 direction and sum them.
 
 Behavior (identical to the per-direction loop of the non-jax implementation,
-except W2 with Jones, which that loop computed as sum(w^2 A^2)):
+except W2 with Jones, which that loop computed as sum(w^2 A^2), and the Stokes I
+gain of full Jones matrices, where that loop used J[0,0]):
 - Weights the visibilities (flagged weights set to zero).
-- Optionally applies the diagonal Jones term: conj(J[A0]) * V * J[A1], with
-  the weights scaled by A = |J[A0]|^2 |J[A1]|^2 and the squared weights by A
-  (not A^2), so that W2/W^2 stays the variance of the corrected data.
+- Optionally applies a Jones correction c * V to every correlation, with the
+  weights scaled by A = |c|^2 and the squared weights by A (not A^2), so that
+  W2/W^2 stays the variance of the corrected data. c is
+    - conj(J[A0]) * J[A1] for scalar Jones terms J (nch, ndir, nAnt);
+    - conj(g) with g = tr(J[A0] J[A1]^H) / 2, the baseline's Stokes I gain, for
+      full 2x2 Jones matrices J (nch, ndir, nAnt, 4) flattened row-major.
+  For an unpolarised source, V = I J[A0] J[A1]^H, so (XX + YY) / 2 = g I and the
+  corrected Stokes I is exact whatever the polarisation frame, feed swap or
+  parallactic rotation folded into the matrices. Q, U and V are scaled by the
+  same gain (a scalar beam: the instrumental polarisation is not removed).
+  The two forms agree for J = j * identity.
 - Phases to each direction (l, m, n) and sums over rows, returning
   per-direction, per-channel, per-polarisation sums of the visibilities,
   the weights and the squared weights.
@@ -74,12 +83,19 @@ def _phase_and_sum(vis, flag, weights, u, v, w, chan_freqs, l, m, n, J, A0s, A1s
         ws = jnp.broadcast_to(jnp.sum(W, axis=1)[:, None, :], (nch, ndir, npol))
         w2s = jnp.broadcast_to(jnp.sum(W**2, axis=1)[:, None, :], (nch, ndir, npol))
     else:
+        full = J.ndim == 4                                    # static under jit
+
         def one_chan(x):
-            fc, Jc, VWc, Wc = x                               # Jc (ndir, nAnt)
-            J0 = Jc[:, A0s]                                   # (ndir, nrow)
+            fc, Jc, VWc, Wc = x                               # Jc (ndir, nAnt) or (ndir, nAnt, 4)
+            J0 = Jc[:, A0s]                                   # (ndir, nrow) or (ndir, nrow, 4)
             J1 = Jc[:, A1s]
-            A = (jnp.abs(J0) * jnp.abs(J1))**2                # (ndir, nrow) float32
-            ds = jnp.matmul(phase(fc) * (J0.conj() * J1), VWc)
+            if full:
+                # conj of the Stokes I gain tr(J0 J1^H)/2 = sum_k J0_k conj(J1_k) / 2
+                c = 0.5 * jnp.sum(J0.conj() * J1, axis=-1)    # (ndir, nrow) complex64
+            else:
+                c = J0.conj() * J1
+            A = jnp.abs(c)**2                                 # (ndir, nrow) float32
+            ds = jnp.matmul(phase(fc) * c, VWc)
             ws = jnp.matmul(A, Wc)
             # each visibility enters ds with coefficient w conj(J0) J1, whose squared modulus is
             # w^2 A, so Var(ds/ws) = sigma^2 sum(w^2 A) / (sum w A)^2: W2 is sum(w^2 A), not
@@ -110,9 +126,10 @@ def phase_and_sum_directions(vis, flag, weights, u, v, w, chan_freqs, l, m, n, J
         Channel centre frequencies in Hz.
     l, m, n : array_like, shape (ndir,)
         Direction cosines of the directions to phase to.
-    J : array_like, shape (nch, ndir, nAnt), complex, or None
-        Diagonal Jones term per channel, direction and antenna
-        (see t_idx_jones.jones_diag_for_time).
+    J : array_like, shape (nch, ndir, nAnt, 4) or (nch, ndir, nAnt), complex, or None
+        Jones matrix per channel, direction and antenna, flattened row-major
+        (see t_idx_jones.jones_for_time); the Stokes I gain of each baseline is
+        applied. A 3-d J is a scalar Jones term per antenna.
     A0s, A1s : array_like, shape (nrow,)
         Antenna indices per visibility row (only used with J).
 
