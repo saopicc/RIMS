@@ -771,6 +771,10 @@ class ClassDynSpecMS(object):
                     "NBand":self.BeamNBand,
                     "CenterNorm":1,
                     "ForceScalar": False}
+        if BeamDict.get("Model") == "FITS":
+            # FITSFile may name zarr beam datasets as well as FITS patterns
+            from . import ZarrBeam
+            BeamDict = ZarrBeam.register_zarr_beamsets(BeamDict)
 
         SolsName=self.SolsName
         if SolsName is not None and "[" in SolsName:
