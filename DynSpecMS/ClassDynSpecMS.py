@@ -32,6 +32,7 @@ import DDFacet.Other.ClassJonesDomains
 import psutil
 from . import ClassGiveCatalog
 from . import MSReader
+from . import TimeGrid
 from DynSpecMS.kernels.phase_and_sum_vis import phase_and_sum_directions
 from DynSpecMS.kernels.t_idx_jones import jones_for_time
 from .Profiling import annotate, nvtx_range
@@ -660,8 +661,20 @@ class ClassDynSpecMS(object):
         if tmin is None or tmax is None:
             raise RuntimeError("None of the provided MS files could be read. Please check the logs above for specific errors.")
 
-        self.NTimesGrid=int(np.ceil((tmax-tmin)/dtBin))
-        self.timesGrid=tmin+np.arange(self.NTimesGrid)*dtBin
+        # One grid for all the MSs, spaced by the INTERVAL of the last MS read
+        self.timesGrid=TimeGrid.regular_time_grid(tmin, tmax, dtBin)
+        self.NTimesGrid=self.timesGrid.size
+        # Dumps that share a cell overwrite each other in it. That happens to the dumps of
+        # an MS that are not on the grid, e.g. when its INTERVAL differs from that of the
+        # MS the grid spacing comes from; it is reported, so the run goes on.
+        for MSInfos in DicoMSInfos.values():
+            if not MSInfos["Readable"]:
+                continue
+            nShared=TimeGrid.count_dumps_sharing_cells(self.timesGrid, MSInfos["times"])
+            if nShared:
+                log.print(ModColor.Str("MS %s: %i of its %i dumps fall in a time cell that another of its dumps "
+                                       "fills, and are lost: its dumps are not on the %.3f s time grid"
+                                       % (MSInfos["MSName"], nShared, MSInfos["times"].size, dtBin)))
         self.tmin=tmin
         self.tmax=tmax
                 
@@ -1088,7 +1101,7 @@ class ClassDynSpecMS(object):
         #print iTime,iDir
         ChanFreqs=np.array(self.DicoMSInfos[iMS]["ChanFreq"][0]).copy()
         
-        iTimeGrid=np.argmin(np.abs(self.timesGrid-self.DicoMSInfos[iMS]["times"][iTime]))
+        iTimeGrid=int(TimeGrid.nearest_cells(self.timesGrid, ThisTime))
         
         f0, _ = self.Freq_minmax
         ich0 = int( (ChanFreqs - f0)/self.ChanWidth )
